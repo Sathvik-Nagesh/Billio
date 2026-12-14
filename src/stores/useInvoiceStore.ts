@@ -1,8 +1,9 @@
 import { create } from 'zustand';
-import type { InvoiceFormState, InvoiceItemForm, ThemeOverrides } from '../types';
+import type { Invoice, InvoiceFormState, InvoiceItemForm, RoundOffMode, ThemeOverrides } from '../types';
 import type { PaginationMeasurements } from '../lib/utils/pagination';
-import { calculateInvoice, calculateLineTotal } from '../lib/utils/calculations';
+import { calculateInvoice, calculateLineTotal, inferRoundOffMode } from '../lib/utils/calculations';
 import { generateId } from '../lib/db';
+import { useAppSettingsStore } from './useAppSettingsStore';
 
 const defaultItem = (): InvoiceItemForm => ({
   id: generateId(),
@@ -16,32 +17,87 @@ const defaultItem = (): InvoiceItemForm => ({
   lineTotal: 0,
 });
 
-const defaultState = (): InvoiceFormState => ({
-  businessId: '',
-  invoiceNumber: '',
-  invoiceDate: new Date().toISOString().split('T')[0],
-  dueDate: '',
-  customerName: '',
-  customerPhone: '',
-  customerEmail: '',
-  customerAddress: '',
-  customerGstin: '',
-  customerNotes: '',
-  items: [defaultItem()],
-  discountType: 'percentage',
-  discountValue: 0,
-  invoiceLanguage: 'en',
-  templateId: 'minimal-modern',
-  themeOverrides: {},
-  status: 'draft',
-  paymentMethod: 'cash',
-  paymentStatus: 'paid',
-  receivedAmount: 0,
-  changeAmount: 0,
-  showIsbn: false,
-  showSlNo: false,
-  showAuthor: false,
-});
+const defaultState = (): InvoiceFormState => {
+  const defaultRoundOffMode = useAppSettingsStore.getState().defaultRoundOffMode || 'nearest_1';
+  return {
+    businessId: '',
+    invoiceNumber: '',
+    invoiceDate: new Date().toISOString().split('T')[0],
+    dueDate: '',
+    customerName: '',
+    customerPhone: '',
+    customerEmail: '',
+    customerAddress: '',
+    customerGstin: '',
+    customerNotes: '',
+    items: [defaultItem()],
+    discountType: 'percentage',
+    discountValue: 0,
+    roundOffMode: defaultRoundOffMode,
+    manualRoundOff: 0,
+    invoiceLanguage: 'en',
+    templateId: 'minimal-modern',
+    themeOverrides: {},
+    status: 'draft',
+    paymentMethod: 'cash',
+    paymentStatus: 'paid',
+    receivedAmount: 0,
+    changeAmount: 0,
+    showIsbn: false,
+    showSlNo: false,
+    showAuthor: false,
+  };
+};
+
+export function invoiceToFormState(full: Invoice, statusOverride?: 'draft' | 'final'): InvoiceFormState {
+  const items: InvoiceItemForm[] = (full.items ?? []).map(i => ({
+    id: i.id,
+    srNo: i.srNo,
+    slNo: i.slNo ?? '',
+    productName: i.productName,
+    author: i.author ?? '',
+    isbn: i.isbn ?? '',
+    quantity: i.quantity,
+    unitPrice: i.unitPrice,
+    lineTotal: i.lineTotal,
+  }));
+
+  const hasIsbnData = items.some(i => i.isbn.trim() !== '');
+  const hasSlNoData = items.some(i => i.slNo.trim() !== '');
+  const hasAuthorData = items.some(i => i.author.trim() !== '');
+  const paymentMethod = full.paymentMethod ?? 'cash';
+  const afterDiscount = Number(((full.subtotal ?? 0) - (full.discountAmount ?? 0)).toFixed(2));
+  const roundOffMode = full.roundOffMode ?? inferRoundOffMode(afterDiscount, full.roundOff ?? 0);
+
+  return {
+    businessId: full.businessId,
+    invoiceNumber: full.invoiceNumber,
+    invoiceDate: full.invoiceDate,
+    dueDate: full.dueDate ?? '',
+    customerName: full.customerName,
+    customerPhone: full.customerPhone ?? '',
+    customerEmail: full.customerEmail ?? '',
+    customerAddress: full.customerAddress ?? '',
+    customerGstin: full.customerGstin ?? '',
+    customerNotes: full.customerNotes ?? '',
+    items,
+    discountType: full.discountType,
+    discountValue: full.discountValue,
+    roundOffMode,
+    manualRoundOff: full.roundOff ?? 0,
+    invoiceLanguage: full.invoiceLanguage,
+    templateId: full.templateId ?? 'minimal-modern',
+    themeOverrides: full.themeOverrides ?? {},
+    status: statusOverride ?? full.status,
+    paymentMethod,
+    paymentStatus: full.paymentStatus ?? (full.isPaid ? 'paid' : 'pending'),
+    receivedAmount: full.receivedAmount ?? 0,
+    changeAmount: full.changeAmount ?? 0,
+    showIsbn: hasIsbnData || full.templateId === 'publication-focus',
+    showSlNo: hasSlNoData,
+    showAuthor: hasAuthorData,
+  };
+}
 
 interface InvoiceStore {
   form: InvoiceFormState;
@@ -54,6 +110,9 @@ interface InvoiceStore {
   updateField: <K extends keyof InvoiceFormState>(key: K, value: InvoiceFormState[K]) => void;
   updateTheme: (overrides: Partial<ThemeOverrides>) => void;
   setPaymentDetails: (method: 'cash' | 'upi' | 'credit', receivedAmount?: number) => void;
+  setRoundOffMode: (mode: RoundOffMode) => void;
+  setManualRoundOff: (amount: number) => void;
+  setTargetGrandTotal: (targetTotal: number) => void;
   addItem: () => void;
   addBookItem: (book: { name: string; unitPrice: number; author?: string; isbn?: string }) => void;
   addMultipleBooks: (books: { name: string; unitPrice: number; author?: string; isbn?: string }[]) => void;
@@ -67,30 +126,40 @@ interface InvoiceStore {
   setQuickDiscount: (percentage: number) => void;
 }
 
-function recalculate(state: InvoiceStore) {
-  const items = state.form.items.map((item, idx) => ({
+function recalculateFromForm(rawForm: InvoiceFormState) {
+  const items = rawForm.items.map((item, idx) => ({
     ...item,
     srNo: idx + 1,
     lineTotal: calculateLineTotal(item.quantity, item.unitPrice),
   }));
-  const calculations = calculateInvoice(items, state.form.discountType, state.form.discountValue);
-  
+  const roundOffMode = rawForm.roundOffMode ?? 'nearest_1';
+  const manualRoundOff = rawForm.manualRoundOff ?? 0;
+  const calculations = calculateInvoice(
+    items,
+    rawForm.discountType,
+    rawForm.discountValue,
+    roundOffMode,
+    manualRoundOff
+  );
+
   // Calculate change if cash received is entered
-  const received = state.form.receivedAmount || 0;
-  const changeAmount = state.form.paymentMethod === 'cash' && received >= calculations.grandTotal
+  const received = rawForm.receivedAmount || 0;
+  const changeAmount = rawForm.paymentMethod === 'cash' && received >= calculations.grandTotal
     ? Math.round((received - calculations.grandTotal) * 100) / 100
     : 0;
 
-  const form = {
-    ...state.form,
+  const form: InvoiceFormState = {
+    ...rawForm,
     items,
+    roundOffMode,
+    manualRoundOff,
     changeAmount,
   };
 
   return { form, items, calculations };
 }
 
-export const useInvoiceStore = create<InvoiceStore>()((set, get) => ({
+export const useInvoiceStore = create<InvoiceStore>()((set) => ({
   form: defaultState(),
   calculations: calculateInvoice([], 'percentage', 0),
   editingInvoiceId: null,
@@ -99,8 +168,8 @@ export const useInvoiceStore = create<InvoiceStore>()((set, get) => ({
   setPaginationMeasurements: (measurements) => set({ paginationMeasurements: measurements }),
 
   resetForm: () => {
-    const form = defaultState();
-    set({ form, calculations: calculateInvoice(form.items, form.discountType, form.discountValue), editingInvoiceId: null });
+    const { form, calculations } = recalculateFromForm(defaultState());
+    set({ form, calculations, editingInvoiceId: null });
   },
 
   loadInvoice: (form, id) => {
@@ -121,9 +190,28 @@ export const useInvoiceStore = create<InvoiceStore>()((set, get) => ({
     const paymentStatus: 'paid' | 'pending' = form.paymentStatus ?? (paymentMethod === 'credit' ? 'pending' : 'paid');
     const receivedAmount = form.receivedAmount ?? 0;
     const changeAmount = form.changeAmount ?? 0;
+    const roundOffMode = form.roundOffMode ?? 'nearest_1';
+    const manualRoundOff = form.manualRoundOff ?? 0;
 
-    const enrichedForm = { ...form, showIsbn, showSlNo, showAuthor, paymentMethod, paymentStatus, receivedAmount, changeAmount };
-    const calculations = calculateInvoice(enrichedForm.items, enrichedForm.discountType, enrichedForm.discountValue);
+    const enrichedForm: InvoiceFormState = {
+      ...form,
+      showIsbn,
+      showSlNo,
+      showAuthor,
+      paymentMethod,
+      paymentStatus,
+      receivedAmount,
+      changeAmount,
+      roundOffMode,
+      manualRoundOff,
+    };
+    const calculations = calculateInvoice(
+      enrichedForm.items,
+      enrichedForm.discountType,
+      enrichedForm.discountValue,
+      enrichedForm.roundOffMode,
+      enrichedForm.manualRoundOff
+    );
     set({ form: enrichedForm, calculations, editingInvoiceId: id });
   },
 
@@ -136,7 +224,7 @@ export const useInvoiceStore = create<InvoiceStore>()((set, get) => ({
         form.showIsbn = true;
       }
 
-      const { calculations, form: updatedForm } = recalculate({ ...state, form });
+      const { calculations, form: updatedForm } = recalculateFromForm(form);
       return { form: updatedForm, calculations };
     });
   },
@@ -151,8 +239,46 @@ export const useInvoiceStore = create<InvoiceStore>()((set, get) => ({
         paymentStatus: status,
         receivedAmount: received,
       };
-      const { calculations, form: updatedForm } = recalculate({ ...state, form });
+      const { calculations, form: updatedForm } = recalculateFromForm(form);
       return { form: updatedForm, calculations };
+    });
+  },
+
+  setRoundOffMode: (mode) => {
+    set(state => {
+      const manualRoundOff = mode === 'manual' ? state.calculations.roundOff : state.form.manualRoundOff;
+      const { form, calculations } = recalculateFromForm({
+        ...state.form,
+        roundOffMode: mode,
+        manualRoundOff,
+      });
+      return { form, calculations };
+    });
+  },
+
+  setManualRoundOff: (amount) => {
+    set(state => {
+      const safeAmount = Number.isFinite(amount) ? Number(amount.toFixed(2)) : 0;
+      const { form, calculations } = recalculateFromForm({
+        ...state.form,
+        roundOffMode: 'manual',
+        manualRoundOff: safeAmount,
+      });
+      return { form, calculations };
+    });
+  },
+
+  setTargetGrandTotal: (targetTotal) => {
+    set(state => {
+      const safeTarget = Number.isFinite(targetTotal) ? Math.max(0, Number(targetTotal.toFixed(2))) : 0;
+      const afterDiscount = state.calculations.afterDiscount;
+      const manualRoundOff = Number((safeTarget - afterDiscount).toFixed(2));
+      const { form, calculations } = recalculateFromForm({
+        ...state.form,
+        roundOffMode: 'manual',
+        manualRoundOff,
+      });
+      return { form, calculations };
     });
   },
 
@@ -165,8 +291,7 @@ export const useInvoiceStore = create<InvoiceStore>()((set, get) => ({
   addItem: () => {
     set(state => {
       const items = [...state.form.items, { ...defaultItem(), id: generateId(), srNo: state.form.items.length + 1 }];
-      const form = { ...state.form, items };
-      const calculations = calculateInvoice(items, form.discountType, form.discountValue);
+      const { form, calculations } = recalculateFromForm({ ...state.form, items });
       return { form, calculations };
     });
   },
@@ -198,10 +323,7 @@ export const useInvoiceStore = create<InvoiceStore>()((set, get) => ({
           lineTotal: book.unitPrice,
         });
       }
-      // Reindex srNo
-      items = items.map((it, idx) => ({ ...it, srNo: idx + 1 }));
-      const form = { ...state.form, items };
-      const calculations = calculateInvoice(items, form.discountType, form.discountValue);
+      const { form, calculations } = recalculateFromForm({ ...state.form, items });
       return { form, calculations };
     });
   },
@@ -227,21 +349,18 @@ export const useInvoiceStore = create<InvoiceStore>()((set, get) => ({
           lineTotal: book.unitPrice,
         });
       }
-      items = items.map((it, idx) => ({ ...it, srNo: idx + 1 }));
-      const form = { ...state.form, items };
-      const calculations = calculateInvoice(items, form.discountType, form.discountValue);
+      const { form, calculations } = recalculateFromForm({ ...state.form, items });
       return { form, calculations };
     });
   },
 
   setQuickDiscount: (percentage) => {
     set(state => {
-      const form = {
+      const { form, calculations } = recalculateFromForm({
         ...state.form,
         discountType: 'percentage' as const,
         discountValue: percentage,
-      };
-      const { calculations } = recalculate({ ...state, form });
+      });
       return { form, calculations };
     });
   },
@@ -249,9 +368,8 @@ export const useInvoiceStore = create<InvoiceStore>()((set, get) => ({
   removeItem: (id) => {
     set(state => {
       if (state.form.items.length <= 1) return state;
-      const items = state.form.items.filter(i => i.id !== id).map((it, idx) => ({ ...it, srNo: idx + 1 }));
-      const form = { ...state.form, items };
-      const calculations = calculateInvoice(items, form.discountType, form.discountValue);
+      const items = state.form.items.filter(i => i.id !== id);
+      const { form, calculations } = recalculateFromForm({ ...state.form, items });
       return { form, calculations };
     });
   },
@@ -269,8 +387,7 @@ export const useInvoiceStore = create<InvoiceStore>()((set, get) => ({
         }
         return updated;
       });
-      const form = { ...state.form, items };
-      const calculations = calculateInvoice(items, form.discountType, form.discountValue);
+      const { form, calculations } = recalculateFromForm({ ...state.form, items });
       return { form, calculations };
     });
   },
@@ -280,9 +397,7 @@ export const useInvoiceStore = create<InvoiceStore>()((set, get) => ({
       const items = [...state.form.items];
       const [removed] = items.splice(from, 1);
       items.splice(to, 0, removed);
-      const reindexed = items.map((it, idx) => ({ ...it, srNo: idx + 1 }));
-      const form = { ...state.form, items: reindexed };
-      const calculations = calculateInvoice(reindexed, form.discountType, form.discountValue);
+      const { form, calculations } = recalculateFromForm({ ...state.form, items });
       return { form, calculations };
     });
   },
@@ -332,8 +447,7 @@ export const useInvoiceStore = create<InvoiceStore>()((set, get) => ({
         quantity,
         lineTotal: calculateLineTotal(quantity, item.unitPrice)
       }));
-      const form = { ...state.form, items };
-      const calculations = calculateInvoice(items, form.discountType, form.discountValue);
+      const { form, calculations } = recalculateFromForm({ ...state.form, items });
       return { form, calculations };
     });
   },

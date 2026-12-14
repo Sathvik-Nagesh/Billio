@@ -4,6 +4,7 @@ import { Card, CardHeader, CardTitle, CardContent, Switch, Separator, Button } f
 import { useThemeStore } from '@/stores/useThemeStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useAppSettingsStore, DEFAULT_WHATSAPP_TEMPLATE } from '@/stores/useAppSettingsStore';
+import type { RoundOffMode } from '@/types';
 import { DATE_FORMAT_OPTIONS } from '@/lib/utils/dateFormat';
 import { createBackup, parseBackup, restoreBackup } from '@/lib/backup';
 import type { RestorePreview } from '@/lib/backup';
@@ -21,7 +22,7 @@ const SELECT_CLS = "h-9 w-full rounded-lg border border-[var(--color-border)] bg
 export function SettingsPage() {
   const { mode, toggleMode } = useThemeStore();
   const { user, logout, resetOnboarding } = useAuthStore();
-  const { dateFormat, setDateFormat, documentLabel, setDocumentLabel, whatsappTemplate, setWhatsappTemplate } = useAppSettingsStore();
+  const { dateFormat, setDateFormat, documentLabel, setDocumentLabel, defaultRoundOffMode, setDefaultRoundOffMode, whatsappTemplate, setWhatsappTemplate } = useAppSettingsStore();
   
   // Backup state
   const [isRestoreOpen, setIsRestoreOpen] = React.useState(false);
@@ -213,6 +214,28 @@ export function SettingsPage() {
               </select>
               <p className="text-xs text-[var(--color-text-muted)] mt-1.5">
                 Choose whether your generated PDFs are titled "Invoice" or "Bill".
+              </p>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-[var(--color-text-primary)] mb-1.5">
+                Default Bill Round Off
+              </label>
+              <select
+                id="settings-default-roundoff"
+                value={defaultRoundOffMode}
+                onChange={(e) => setDefaultRoundOffMode(e.target.value as Exclude<RoundOffMode, 'manual'>)}
+                className={SELECT_CLS}
+              >
+                <option value="none">Off (Exact Amount)</option>
+                <option value="nearest_1">Nearest ₹1 (Default)</option>
+                <option value="nearest_5">Nearest ₹5</option>
+                <option value="nearest_10">Nearest ₹10 (Nearest 0)</option>
+                <option value="floor_10">Round Down to 0 (↓10, e.g. 408 → 400)</option>
+                <option value="nearest_50">Nearest ₹50 (e.g. 408 → 400)</option>
+                <option value="nearest_100">Nearest ₹100 (e.g. 408 → 400)</option>
+              </select>
+              <p className="text-xs text-[var(--color-text-muted)] mt-1.5">
+                Applied automatically to new bills. You can still adjust or edit round off manually per bill.
               </p>
             </div>
             <div className="p-3 rounded-lg bg-[var(--color-surface-secondary)] border border-[var(--color-border)]">

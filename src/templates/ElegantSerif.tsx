@@ -211,7 +211,7 @@ export function ElegantSerif({ invoice, business, items, calculations, language,
                 {calculations.roundOff !== 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1.5mm 3.5mm', fontSize: `${10 * scaleVal}px`, color: '#78716c' }}>
                     <span>{L.roundOff}</span>
-                    <span>{calculations.roundOff > 0 ? '+' : ''}₹{formatNumber(Math.abs(calculations.roundOff))}</span>
+                    <span>{calculations.roundOff > 0 ? '+' : '-'}₹{formatNumber(Math.abs(calculations.roundOff))}</span>
                   </div>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2.5mm 3.5mm', backgroundColor: accent, color: '#ffffff', fontSize: '12.5px', fontWeight: 800, fontFamily: `'${font}', serif` }}>

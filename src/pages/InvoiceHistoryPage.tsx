@@ -3,7 +3,7 @@ import { Search, Eye, Trash2, Copy, FileText, Calendar, CheckCircle2 } from 'luc
 import { Button, Badge } from '@/components/ui';
 import { invoiceRepository } from '@/lib/db/repositories/invoiceRepository';
 import { useBusinessStore } from '@/stores/useBusinessStore';
-import { useInvoiceStore } from '@/stores/useInvoiceStore';
+import { useInvoiceStore, invoiceToFormState } from '@/stores/useInvoiceStore';
 import { generateInvoiceNumber } from '@/lib/utils/invoiceNumber';
 import { formatINR } from '@/lib/utils/currency';
 import { useNavigate } from 'react-router-dom';
@@ -53,34 +53,7 @@ export function InvoiceHistoryPage() {
   const handleView = (inv: Invoice) => {
     const full = invoiceRepository.getById(inv.id);
     if (!full) return;
-    const hasIsbnData = (full.items ?? []).some(i => i.isbn && i.isbn.trim() !== '');
-    const hasSlNoData = (full.items ?? []).some(i => i.slNo && i.slNo.trim() !== '');
-    loadInvoice({
-      businessId: full.businessId,
-      invoiceNumber: full.invoiceNumber,
-      invoiceDate: full.invoiceDate,
-      dueDate: full.dueDate ?? '',
-      customerName: full.customerName,
-      customerPhone: full.customerPhone ?? '',
-      customerEmail: full.customerEmail ?? '',
-      customerAddress: full.customerAddress ?? '',
-      customerGstin: full.customerGstin ?? '',
-      customerNotes: full.customerNotes ?? '',
-      items: (full.items ?? []).map(i => ({ id: i.id, srNo: i.srNo, slNo: i.slNo ?? '', productName: i.productName, author: i.author ?? '', isbn: i.isbn ?? '', quantity: i.quantity, unitPrice: i.unitPrice, lineTotal: i.lineTotal })),
-      discountType: full.discountType,
-      discountValue: full.discountValue,
-      invoiceLanguage: full.invoiceLanguage,
-      templateId: full.templateId ?? 'minimal-modern',
-      themeOverrides: full.themeOverrides ?? {},
-      status: full.status,
-      paymentMethod: full.paymentMethod ?? 'cash',
-      paymentStatus: full.paymentStatus ?? (full.isPaid ? 'paid' : 'pending'),
-      receivedAmount: full.receivedAmount ?? 0,
-      changeAmount: full.changeAmount ?? 0,
-      showIsbn: hasIsbnData || full.templateId === 'publication-focus',
-      showSlNo: hasSlNoData,
-      showAuthor: (full.items ?? []).some(i => i.author && i.author.trim() !== ''),
-    }, full.id);
+    loadInvoice(invoiceToFormState(full), full.id);
     navigate('/invoice/new');
   };
 

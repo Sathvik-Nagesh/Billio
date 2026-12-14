@@ -5,7 +5,7 @@ import { Button, Card, Badge, Skeleton } from '@/components/ui';
 import { invoiceRepository } from '@/lib/db/repositories/invoiceRepository';
 import { businessRepository } from '@/lib/db/repositories/businessRepository';
 import { useBusinessStore } from '@/stores/useBusinessStore';
-import { useInvoiceStore } from '@/stores/useInvoiceStore';
+import { useInvoiceStore, invoiceToFormState } from '@/stores/useInvoiceStore';
 import { DailyFairTallyModal } from '@/components/invoice/DailyFairTallyModal';
 import { generateInvoiceNumber } from '@/lib/utils/invoiceNumber';
 import { formatINR } from '@/lib/utils/currency';
@@ -121,35 +121,7 @@ export function HomePage() {
     if (dup) {
       const fullDup = invoiceRepository.getById(dup.id);
       if (fullDup) {
-        const hasIsbnData = (fullDup.items ?? []).some(i => i.isbn && i.isbn.trim() !== '');
-        const hasSlNoData = (fullDup.items ?? []).some(i => i.slNo && i.slNo.trim() !== '');
-        const formState = {
-          businessId: fullDup.businessId,
-          invoiceNumber: fullDup.invoiceNumber,
-          invoiceDate: fullDup.invoiceDate,
-          dueDate: fullDup.dueDate ?? '',
-          customerName: fullDup.customerName,
-          customerPhone: fullDup.customerPhone ?? '',
-          customerEmail: fullDup.customerEmail ?? '',
-          customerAddress: fullDup.customerAddress ?? '',
-          customerGstin: fullDup.customerGstin ?? '',
-          customerNotes: fullDup.customerNotes ?? '',
-          items: (fullDup.items ?? []).map(i => ({ id: i.id, srNo: i.srNo, slNo: i.slNo ?? '', productName: i.productName, author: i.author ?? '', isbn: i.isbn ?? '', quantity: i.quantity, unitPrice: i.unitPrice, lineTotal: i.lineTotal })),
-          discountType: fullDup.discountType,
-          discountValue: fullDup.discountValue,
-          invoiceLanguage: fullDup.invoiceLanguage,
-          templateId: fullDup.templateId ?? 'minimal-modern',
-          themeOverrides: fullDup.themeOverrides ?? {},
-          status: 'draft' as const,
-          paymentMethod: fullDup.paymentMethod ?? 'cash',
-          paymentStatus: fullDup.paymentStatus ?? (fullDup.isPaid ? 'paid' : 'pending'),
-          receivedAmount: fullDup.receivedAmount ?? 0,
-          changeAmount: fullDup.changeAmount ?? 0,
-          showIsbn: hasIsbnData || fullDup.templateId === 'publication-focus',
-          showSlNo: hasSlNoData,
-          showAuthor: (fullDup.items ?? []).some(i => i.author && i.author.trim() !== ''),
-        };
-        loadInvoice(formState, fullDup.id);
+        loadInvoice(invoiceToFormState(fullDup, 'draft'), fullDup.id);
         navigate('/invoice/new');
       }
     }
@@ -158,35 +130,7 @@ export function HomePage() {
   const handleView = (inv: Invoice) => {
     const full = invoiceRepository.getById(inv.id);
     if (!full) return;
-    const hasIsbnData = (full.items ?? []).some(i => i.isbn && i.isbn.trim() !== '');
-    const hasSlNoData = (full.items ?? []).some(i => i.slNo && i.slNo.trim() !== '');
-    const formState = {
-      businessId: full.businessId,
-      invoiceNumber: full.invoiceNumber,
-      invoiceDate: full.invoiceDate,
-      dueDate: full.dueDate ?? '',
-      customerName: full.customerName,
-      customerPhone: full.customerPhone ?? '',
-      customerEmail: full.customerEmail ?? '',
-      customerAddress: full.customerAddress ?? '',
-      customerGstin: full.customerGstin ?? '',
-      customerNotes: full.customerNotes ?? '',
-      items: (full.items ?? []).map(i => ({ id: i.id, srNo: i.srNo, slNo: i.slNo ?? '', productName: i.productName, author: i.author ?? '', isbn: i.isbn ?? '', quantity: i.quantity, unitPrice: i.unitPrice, lineTotal: i.lineTotal })),
-      discountType: full.discountType,
-      discountValue: full.discountValue,
-      invoiceLanguage: full.invoiceLanguage,
-      templateId: full.templateId ?? 'minimal-modern',
-      themeOverrides: full.themeOverrides ?? {},
-      status: full.status,
-      paymentMethod: full.paymentMethod ?? 'cash',
-      paymentStatus: full.paymentStatus ?? (full.isPaid ? 'paid' : 'pending'),
-      receivedAmount: full.receivedAmount ?? 0,
-      changeAmount: full.changeAmount ?? 0,
-      showIsbn: hasIsbnData || full.templateId === 'publication-focus',
-      showSlNo: hasSlNoData,
-      showAuthor: (full.items ?? []).some(i => i.author && i.author.trim() !== ''),
-    };
-    loadInvoice(formState, full.id);
+    loadInvoice(invoiceToFormState(full), full.id);
     navigate('/invoice/new');
   };
 

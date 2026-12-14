@@ -66,6 +66,7 @@ export function InvoiceActions({ onSaved, variant = 'all' }: InvoiceActionsProps
         discountValue: form.discountValue,
         discountAmount: calculations.discountAmount,
         roundOff: calculations.roundOff,
+        roundOffMode: form.roundOffMode,
         grandTotal: calculations.grandTotal,
         amountInWords: calculations.amountInWords,
         templateId: form.templateId,
@@ -428,6 +429,11 @@ export function InvoiceActions({ onSaved, variant = 'all' }: InvoiceActionsProps
             <span className="text-[10px] sm:text-xs uppercase font-extrabold tracking-wider text-[var(--color-text-muted)]">
               Total ({totalItemCount} {totalItemCount === 1 ? 'item' : 'items'})
             </span>
+            {calculations.roundOff !== 0 && (
+              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                {calculations.roundOff > 0 ? '+' : '-'}₹{formatNumber(Math.abs(calculations.roundOff))} rnd
+              </span>
+            )}
             <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-md ${
               form.paymentMethod === 'upi'
                 ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'

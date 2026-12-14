@@ -228,7 +228,7 @@ export function PublicationFocus({ invoice, business, items, calculations, langu
                 {calculations.roundOff !== 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1.5mm 3.5mm', fontSize: `${10 * scaleVal}px`, color: '#64748b' }}>
                     <span>{L.roundOff}</span>
-                    <span>{calculations.roundOff > 0 ? '+' : ''}₹{formatNumber(Math.abs(calculations.roundOff))}</span>
+                    <span>{calculations.roundOff > 0 ? '+' : '-'}₹{formatNumber(Math.abs(calculations.roundOff))}</span>
                   </div>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2.5mm 3.5mm', backgroundColor: printFriendly ? '#0f172a' : accent, color: '#ffffff', fontSize: '12px', fontWeight: 800 }}>

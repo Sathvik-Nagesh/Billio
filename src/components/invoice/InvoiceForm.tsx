@@ -15,7 +15,8 @@ import {
   Receipt,
   Calculator,
   SlidersHorizontal,
-  Phone
+  Phone,
+  Coins
 } from 'lucide-react';
 import { Button, Input, FormField, Separator } from '@/components/ui';
 import { useInvoiceStore } from '@/stores/useInvoiceStore';
@@ -26,7 +27,7 @@ import { QuickCatalogModal } from './QuickCatalogModal';
 import { DailyFairTallyModal } from './DailyFairTallyModal';
 import { formatINR, formatNumber } from '@/lib/utils/currency';
 import { formatPhoneDisplay } from '@/lib/utils/phone';
-import type { Customer } from '@/types';
+import type { Customer, RoundOffMode } from '@/types';
 import { toast } from 'sonner';
 
 const TEMPLATES = [
@@ -72,6 +73,16 @@ const ACCENT_COLORS = [
 
 const QUICK_DISCOUNTS = [0, 10, 15, 20, 25, 30, 35, 40, 50];
 const CASH_DENOMINATIONS = [100, 200, 500, 1000, 2000];
+const ROUND_OFF_MODES: { value: RoundOffMode; label: string; title: string }[] = [
+  { value: 'none',        label: 'Off',    title: 'No round off (exact amount)' },
+  { value: 'nearest_1',   label: '₹1',     title: 'Auto round to nearest ₹1' },
+  { value: 'nearest_5',   label: '₹5',     title: 'Auto round to nearest ₹5' },
+  { value: 'nearest_10',  label: '₹10',    title: 'Auto round to nearest ₹10 (nearest 0)' },
+  { value: 'floor_10',    label: '↓10',    title: 'Round down to nearest 0 (e.g. 408 → 400)' },
+  { value: 'nearest_50',  label: '₹50',    title: 'Auto round to nearest ₹50 (e.g. 408 → 400)' },
+  { value: 'nearest_100', label: '₹100',   title: 'Auto round to nearest ₹100 (e.g. 408 → 400)' },
+  { value: 'manual',      label: 'Manual', title: 'Edit round off or final total manually' },
+];
 
 export function InvoiceForm() {
   const {
@@ -90,6 +101,9 @@ export function InvoiceForm() {
     toggleShowAuthor,
     setBulkQuantity,
     setQuickDiscount,
+    setRoundOffMode,
+    setManualRoundOff,
+    setTargetGrandTotal,
     resetForm,
   } = useInvoiceStore();
 
@@ -101,6 +115,10 @@ export function InvoiceForm() {
   const [isThemeOpen, setIsThemeOpen] = useState(false);
   const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
   const [isTallyModalOpen, setIsTallyModalOpen] = useState(false);
+  const [roundOffDraft, setRoundOffDraft] = useState('');
+  const [isEditingRoundOff, setIsEditingRoundOff] = useState(false);
+  const [targetTotalDraft, setTargetTotalDraft] = useState('');
+  const [isEditingTargetTotal, setIsEditingTargetTotal] = useState(false);
 
   // Sync active business only when form has no business selected yet
   useEffect(() => {
@@ -172,6 +190,32 @@ export function InvoiceForm() {
   const handleSetExactCash = () => {
     updateField('receivedAmount', calculations.grandTotal);
   };
+
+  const handleManualRoundOffChange = (raw: string) => {
+    if (!/^-?\d*\.?\d*$/.test(raw)) return;
+    setRoundOffDraft(raw);
+    if (raw === '' || raw === '-' || raw === '.' || raw === '-.') {
+      if (raw === '') setManualRoundOff(0);
+      return;
+    }
+    const parsed = parseFloat(raw);
+    if (!isNaN(parsed)) {
+      setManualRoundOff(parsed);
+    }
+  };
+
+  const handleTargetTotalChange = (raw: string) => {
+    if (!/^\d*\.?\d*$/.test(raw)) return;
+    setTargetTotalDraft(raw);
+    if (raw === '' || raw === '.') return;
+    const parsed = parseFloat(raw);
+    if (!isNaN(parsed) && parsed >= 0) {
+      setTargetGrandTotal(parsed);
+    }
+  };
+
+  const displayedRoundOff = isEditingRoundOff ? roundOffDraft : String(calculations.roundOff);
+  const displayedTargetTotal = isEditingTargetTotal ? targetTotalDraft : String(calculations.grandTotal);
 
   const paymentMethod = form.paymentMethod || 'cash';
   const receivedAmount = form.receivedAmount || 0;
@@ -528,6 +572,105 @@ export function InvoiceForm() {
             placeholder={form.discountType === 'percentage' ? 'e.g. 33%' : 'e.g. 500'}
             className="h-9 text-xs font-bold"
           />
+        </div>
+      </div>
+
+      {/* 3b. Round Off (Auto Nearest Zero & Manual Edit) */}
+      <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-2xs">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--color-text-primary)]">
+            <Coins size={14} className="text-[var(--color-primary)]" />
+            <span>Round Off</span>
+            {calculations.afterDiscount > 0 && (
+              <span className="text-[11px] font-medium text-[var(--color-text-muted)]">
+                (Net: ₹{formatNumber(calculations.afterDiscount)})
+              </span>
+            )}
+          </div>
+          <span
+            className={`text-xs font-bold px-2 py-0.5 rounded-lg ${
+              calculations.roundOff > 0
+                ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                : calculations.roundOff < 0
+                ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300'
+                : 'bg-[var(--color-surface-secondary)] text-[var(--color-text-muted)]'
+            }`}
+          >
+            {calculations.roundOff === 0
+              ? 'No Round Off'
+              : `${calculations.roundOff > 0 ? '+' : '-'}₹${formatNumber(Math.abs(calculations.roundOff))}`}
+          </span>
+        </div>
+
+        {/* Auto Round Off Presets */}
+        <div className="flex flex-wrap gap-1.5">
+          {ROUND_OFF_MODES.map((m) => {
+            const isSelected = (form.roundOffMode || 'nearest_1') === m.value;
+            return (
+              <button
+                key={m.value}
+                type="button"
+                id={`roundoff-mode-${m.value}`}
+                title={m.title}
+                onClick={() => setRoundOffMode(m.value)}
+                className={`px-2.5 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+                  isSelected
+                    ? 'bg-[var(--color-primary)] text-white shadow-xs scale-105'
+                    : 'bg-[var(--color-surface-secondary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]'
+                }`}
+              >
+                {m.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Manual Round Off & Final Total Inputs */}
+        <div className="grid grid-cols-2 gap-2 pt-0.5">
+          <div>
+            <label htmlFor="form-roundoff-value" className="text-[11px] font-semibold text-[var(--color-text-muted)] block mb-1">
+              Edit Round Off (₹)
+            </label>
+            <Input
+              id="form-roundoff-value"
+              type="text"
+              inputMode="decimal"
+              value={displayedRoundOff}
+              onFocus={(e) => {
+                setRoundOffDraft(String(calculations.roundOff));
+                setIsEditingRoundOff(true);
+                e.target.select();
+              }}
+              onBlur={() => {
+                setIsEditingRoundOff(false);
+              }}
+              onChange={(e) => handleManualRoundOffChange(e.target.value)}
+              placeholder="e.g. -8 or +2"
+              className="h-9 text-xs font-bold"
+            />
+          </div>
+          <div>
+            <label htmlFor="form-target-total" className="text-[11px] font-semibold text-[var(--color-text-muted)] block mb-1">
+              Final Bill Total (₹)
+            </label>
+            <Input
+              id="form-target-total"
+              type="text"
+              inputMode="decimal"
+              value={displayedTargetTotal}
+              onFocus={(e) => {
+                setTargetTotalDraft(String(calculations.grandTotal));
+                setIsEditingTargetTotal(true);
+                e.target.select();
+              }}
+              onBlur={() => {
+                setIsEditingTargetTotal(false);
+              }}
+              onChange={(e) => handleTargetTotalChange(e.target.value)}
+              placeholder="e.g. 400"
+              className="h-9 text-xs font-bold"
+            />
+          </div>
         </div>
       </div>
 

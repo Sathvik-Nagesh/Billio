@@ -63,6 +63,16 @@ export interface InvoiceItem {
   sortOrder: number;
 }
 
+export type RoundOffMode =
+  | 'none'
+  | 'nearest_1'
+  | 'nearest_5'
+  | 'nearest_10'
+  | 'floor_10'
+  | 'nearest_50'
+  | 'nearest_100'
+  | 'manual';
+
 export interface Invoice {
   id: string;
   businessId: string;
@@ -81,6 +91,7 @@ export interface Invoice {
   discountValue: number;
   discountAmount: number;
   roundOff: number;
+  roundOffMode?: RoundOffMode;
   grandTotal: number;
   amountInWords?: string;
   templateId?: string;
@@ -132,6 +143,8 @@ export interface InvoiceFormState {
   items: InvoiceItemForm[];
   discountType: 'percentage' | 'flat';
   discountValue: number;
+  roundOffMode: RoundOffMode;
+  manualRoundOff: number;
   invoiceLanguage: 'en' | 'kn';
   templateId: string;
   themeOverrides: ThemeOverrides;
@@ -160,6 +173,7 @@ export interface InvoiceItemForm {
 export interface InvoiceCalculations {
   subtotal: number;
   discountAmount: number;
+  afterDiscount: number;
   roundOff: number;
   grandTotal: number;
   amountInWords: string;

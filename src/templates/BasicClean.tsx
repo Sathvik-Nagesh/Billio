@@ -233,7 +233,7 @@ export function BasicClean({ invoice, business, items, calculations, language, t
                 {calculations.roundOff !== 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1.2mm 3mm', fontSize: `${9.5 * scaleVal}px`, color: labelColor }}>
                     <span>{L.roundOff}</span>
-                    <span>{calculations.roundOff > 0 ? '+' : ''}₹{formatNumber(Math.abs(calculations.roundOff))}</span>
+                    <span>{calculations.roundOff > 0 ? '+' : '-'}₹{formatNumber(Math.abs(calculations.roundOff))}</span>
                   </div>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2mm 3mm', backgroundColor: printFriendly ? '#0f172a' : accent, color: '#ffffff', fontSize: '12px', fontWeight: 800 }}>

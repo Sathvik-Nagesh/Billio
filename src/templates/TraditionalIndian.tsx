@@ -256,7 +256,7 @@ export function TraditionalIndian({ invoice, business, items, calculations, lang
                   {calculations.roundOff !== 0 && (
                     <tr>
                       <td style={{ ...tdStyle, color: '#64748b' }}>{L.roundOff}</td>
-                      <td style={{ ...tdStyle, textAlign: 'right' }}>{calculations.roundOff > 0 ? '+' : ''}₹{formatNumber(Math.abs(calculations.roundOff))}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right' }}>{calculations.roundOff > 0 ? '+' : '-'}₹{formatNumber(Math.abs(calculations.roundOff))}</td>
                     </tr>
                   )}
                   <tr style={{ backgroundColor: printFriendly ? '#0f172a' : accent, color: '#ffffff' }}>
