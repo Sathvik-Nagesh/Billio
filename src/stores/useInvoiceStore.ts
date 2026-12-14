@@ -4,6 +4,8 @@ import type { PaginationMeasurements } from '../lib/utils/pagination';
 import { calculateInvoice, calculateLineTotal, inferRoundOffMode } from '../lib/utils/calculations';
 import { generateId } from '../lib/db';
 import { useAppSettingsStore } from './useAppSettingsStore';
+import { useBusinessStore } from './useBusinessStore';
+import { invoiceRepository } from '../lib/db/repositories/invoiceRepository';
 
 const defaultItem = (): InvoiceItemForm => ({
   id: generateId(),
@@ -174,7 +176,13 @@ export const useInvoiceStore = create<InvoiceStore>()((set) => ({
   setEditingInvoiceId: (id) => set({ editingInvoiceId: id }),
 
   resetForm: () => {
-    const { form, calculations } = recalculateFromForm(defaultState());
+    const activeBusiness = useBusinessStore.getState().activeBusiness;
+    const fresh = defaultState();
+    if (activeBusiness) {
+      fresh.businessId = activeBusiness.id;
+      fresh.invoiceNumber = invoiceRepository.generateNextUniqueInvoiceNumber(activeBusiness).invoiceNumber;
+    }
+    const { form, calculations } = recalculateFromForm(fresh);
     set({ form, calculations, editingInvoiceId: null });
   },
 

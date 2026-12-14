@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '@/stores/useAppStore';
 import { useBusinessStore } from '@/stores/useBusinessStore';
+import { useInvoiceStore } from '@/stores/useInvoiceStore';
 import { useTenant } from '@/contexts/TenantContext';
 import { useTourStore } from '@/stores/useTourStore';
 import { Tooltip } from '@/components/ui';
@@ -27,6 +28,7 @@ interface SidebarProps {
 export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
   const { sidebarCollapsed, toggleSidebar } = useAppStore();
   const { activeBusiness } = useBusinessStore();
+  const { resetForm } = useInvoiceStore();
   const { branding } = useTenant();
   const { openHelpModal } = useTourStore();
 
@@ -104,7 +106,10 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
                   to={to}
                   id={id}
                   end={to === '/'}
-                  onClick={onMobileClose}
+                  onClick={() => {
+                    if (to === '/invoice/new') resetForm();
+                    onMobileClose?.();
+                  }}
                   className={({ isActive }) =>
                     `flex items-center justify-center h-10 w-10 mx-auto rounded-lg transition-all duration-150 ${
                       isActive
@@ -122,7 +127,10 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
                 to={to}
                 id={id}
                 end={to === '/'}
-                onClick={onMobileClose}
+                onClick={() => {
+                  if (to === '/invoice/new') resetForm();
+                  onMobileClose?.();
+                }}
                 className={({ isActive }) =>
                   `flex items-center gap-3 h-10 px-3 rounded-lg transition-all duration-150 text-sm font-medium ${
                     isActive

@@ -5,6 +5,7 @@ import { useThemeStore } from '@/stores/useThemeStore';
 import { useBusinessStore } from '@/stores/useBusinessStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useTourStore } from '@/stores/useTourStore';
+import { useInvoiceStore } from '@/stores/useInvoiceStore';
 import { Button } from '@/components/ui';
 import { toast } from 'sonner';
 
@@ -18,6 +19,7 @@ export function Header({ title, onMobileMenuToggle }: HeaderProps) {
   const { businesses, activeBusiness, setActiveBusiness } = useBusinessStore();
   const { user, logout, resetOnboarding } = useAuthStore();
   const { openHelpModal } = useTourStore();
+  const { resetForm } = useInvoiceStore();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
@@ -89,7 +91,10 @@ export function Header({ title, onMobileMenuToggle }: HeaderProps) {
             <Button
               id="header-new-invoice-btn"
               size="sm"
-              onClick={() => navigate('/invoice/new')}
+              onClick={() => {
+                resetForm();
+                navigate('/invoice/new');
+              }}
               className="h-8 px-3 text-xs"
             >
               <FilePlus size={13} />
