@@ -21,6 +21,7 @@ import {
 import { Button, Input, FormField, Separator, Switch } from '@/components/ui';
 import { useInvoiceStore } from '@/stores/useInvoiceStore';
 import { useBusinessStore } from '@/stores/useBusinessStore';
+import { invoiceRepository } from '@/lib/db/repositories/invoiceRepository';
 import { CustomerAutocomplete } from './CustomerAutocomplete';
 import { LineItemRow, MobileLineItemCard } from './LineItemRow';
 import { QuickCatalogModal } from './QuickCatalogModal';
@@ -88,6 +89,7 @@ export function InvoiceForm() {
   const {
     form,
     calculations,
+    editingInvoiceId,
     updateField,
     updateTheme,
     setPaymentDetails,
@@ -239,6 +241,20 @@ export function InvoiceForm() {
     }
   };
 
+  const handleGenerateNextNumber = () => {
+    const targetBiz = businesses.find(b => b.id === form.businessId) ?? activeBusiness;
+    if (!targetBiz) {
+      toast.error('Please select a business first');
+      return;
+    }
+    const { invoiceNumber } = invoiceRepository.generateNextUniqueInvoiceNumber(targetBiz, editingInvoiceId);
+    updateField('invoiceNumber', invoiceNumber);
+    toast.success(`Next bill number: ${invoiceNumber}`);
+  };
+
+  const isDuplicateInvoiceNumber = Boolean(form.invoiceNumber.trim()) &&
+    invoiceRepository.isInvoiceNumberTaken(form.invoiceNumber, editingInvoiceId);
+
   const displayedRoundOff = isEditingRoundOff ? roundOffDraft : String(calculations.roundOff);
   const displayedTargetTotal = isEditingTargetTotal ? targetTotalDraft : String(calculations.grandTotal);
 
@@ -250,6 +266,71 @@ export function InvoiceForm() {
 
   return (
     <div className="h-full overflow-y-auto px-3 sm:px-4 py-3 sm:py-4 space-y-3.5 pb-24">
+      {/* 0. Editable Invoice Number & Date Bar */}
+      <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl p-3 sm:p-3.5 space-y-2 shadow-2xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label htmlFor="form-invoice-number" className="text-[11px] font-semibold text-[var(--color-text-muted)] block mb-1">
+              Invoice / Bill Number
+            </label>
+            <div className="flex items-center gap-1.5">
+              <Input
+                id="form-invoice-number"
+                value={form.invoiceNumber}
+                onChange={(e) => updateField('invoiceNumber', e.target.value)}
+                placeholder="e.g. INV-001"
+                className={`h-9 text-xs font-bold font-mono flex-1 ${
+                  isDuplicateInvoiceNumber ? 'border-red-500 focus:ring-red-500 text-red-600 dark:text-red-400' : ''
+                }`}
+              />
+              <button
+                type="button"
+                id="form-next-invoice-number-btn"
+                onClick={handleGenerateNextNumber}
+                title="Generate next unique invoice number"
+                className="h-9 px-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-secondary)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] text-xs font-semibold text-[var(--color-text-secondary)] flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+              >
+                <RefreshCw size={13} />
+                <span>Next</span>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="form-top-invoice-date" className="text-[11px] font-semibold text-[var(--color-text-muted)] block mb-1">
+              Bill Date
+            </label>
+            <div className="flex items-center gap-1.5">
+              <Input
+                id="form-top-invoice-date"
+                type="date"
+                value={form.invoiceDate}
+                onChange={(e) => updateField('invoiceDate', e.target.value)}
+                className="h-9 text-xs flex-1"
+              />
+              {editingInvoiceId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetForm();
+                    toast.info('Started a new bill');
+                  }}
+                  className="h-9 px-2.5 rounded-lg bg-[var(--color-primary-50)] dark:bg-[var(--color-primary-950)] text-[var(--color-primary)] text-xs font-bold hover:opacity-85 transition-opacity cursor-pointer shrink-0"
+                  title="Start a brand new bill with next number"
+                >
+                  + New
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+        {isDuplicateInvoiceNumber && (
+          <div className="text-[11px] font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-lg px-2.5 py-1.5">
+            Invoice number "{form.invoiceNumber}" already exists. Edit it or click Next to avoid duplicates.
+          </div>
+        )}
+      </div>
+
       {/* 1. Customer Card: Ultra Clean & Fast */}
       <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-2xs">
         <div className="flex items-center justify-between">
@@ -900,8 +981,16 @@ export function InvoiceForm() {
                   id="form-business-select"
                   value={form.businessId}
                   onChange={(e) => {
-                    updateField('businessId', e.target.value);
-                    setActiveBusiness(e.target.value);
+                    const nextBizId = e.target.value;
+                    updateField('businessId', nextBizId);
+                    setActiveBusiness(nextBizId);
+                    if (!editingInvoiceId && nextBizId) {
+                      const nextBiz = businesses.find(b => b.id === nextBizId);
+                      if (nextBiz) {
+                        const { invoiceNumber } = invoiceRepository.generateNextUniqueInvoiceNumber(nextBiz);
+                        updateField('invoiceNumber', invoiceNumber);
+                      }
+                    }
                   }}
                   className="h-9 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs font-medium text-[var(--color-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary)]"
                 >

@@ -21,6 +21,7 @@ export function Header({ title, onMobileMenuToggle }: HeaderProps) {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -68,12 +69,12 @@ export function Header({ title, onMobileMenuToggle }: HeaderProps) {
       <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
         {/* Business Selector */}
         {businesses.length > 0 && (
-          <div className="flex items-center max-w-[105px] xs:max-w-[135px] sm:max-w-[200px] shrink-0">
+          <div className="flex items-center max-w-[125px] xs:max-w-[155px] sm:max-w-[210px] shrink-0">
             <select
               id="header-business-selector"
               value={activeBusiness?.id ?? ''}
               onChange={(e) => setActiveBusiness(e.target.value)}
-              className="h-8 pl-1.5 pr-4 sm:pr-6 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-secondary)] text-xs text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition-all cursor-pointer truncate font-medium max-w-full"
+              className="h-8 pl-2 pr-6 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-secondary)] text-xs text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition-all cursor-pointer truncate font-medium max-w-full"
             >
               {businesses.map(biz => (
                 <option key={biz.id} value={biz.id}>{biz.name}</option>

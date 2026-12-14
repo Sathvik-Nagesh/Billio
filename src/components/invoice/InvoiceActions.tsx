@@ -7,7 +7,6 @@ import { useAppSettingsStore } from '@/stores/useAppSettingsStore';
 import { invoiceRepository } from '@/lib/db/repositories/invoiceRepository';
 import { customerRepository } from '@/lib/db/repositories/customerRepository';
 import { bookRepository } from '@/lib/db/repositories/bookRepository';
-import { generateInvoiceNumber } from '@/lib/utils/invoiceNumber';
 import { formatINR, formatNumber } from '@/lib/utils/currency';
 import type { InvoiceItem } from '@/types';
 import { getWhatsAppShareUrl } from '@/lib/utils/phone';
@@ -20,7 +19,7 @@ interface InvoiceActionsProps {
 }
 
 export function InvoiceActions({ onSaved, variant = 'all' }: InvoiceActionsProps) {
-  const { form, calculations, editingInvoiceId } = useInvoiceStore();
+  const { form, calculations, editingInvoiceId, setEditingInvoiceId, updateField } = useInvoiceStore();
   const { businesses } = useBusinessStore();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -41,10 +40,10 @@ export function InvoiceActions({ onSaved, variant = 'all' }: InvoiceActionsProps
   const business = businesses.find(b => b.id === form.businessId) ?? null;
 
   const getInvoiceNumber = (): string => {
-    if (form.invoiceNumber) return form.invoiceNumber;
+    const trimmed = (form.invoiceNumber || '').trim();
+    if (trimmed) return trimmed;
     if (!business) return 'INV-001';
-    const nextNum = invoiceRepository.getNextSequenceNumber(business.id);
-    return generateInvoiceNumber(business, nextNum);
+    return invoiceRepository.generateNextUniqueInvoiceNumber(business, editingInvoiceId).invoiceNumber;
   };
 
   const buildInvoiceData = () => {
@@ -113,6 +112,11 @@ export function InvoiceActions({ onSaved, variant = 'all' }: InvoiceActionsProps
     try {
       const { invoiceData, items } = buildInvoiceData();
 
+      if (invoiceRepository.isInvoiceNumberTaken(invoiceData.invoiceNumber, editingInvoiceId)) {
+        toast.error(`Invoice number "${invoiceData.invoiceNumber}" already exists. Change it or click Next.`);
+        return null;
+      }
+
       // Auto-save customer details
       if (form.customerName) {
         customerRepository.upsertByName({
@@ -140,16 +144,20 @@ export function InvoiceActions({ onSaved, variant = 'all' }: InvoiceActionsProps
       } else {
         const created = invoiceRepository.create(invoiceData as any, items as any);
         savedId = created.id;
-        if (!options?.silent) toast.success('Invoice saved successfully');
+        setEditingInvoiceId(created.id);
+        if (form.invoiceNumber !== created.invoiceNumber) {
+          updateField('invoiceNumber', created.invoiceNumber);
+        }
+        if (!options?.silent) toast.success(`Invoice ${created.invoiceNumber} saved!`);
       }
 
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
       onSaved?.(savedId);
       return savedId;
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      toast.error('Failed to save invoice');
+      toast.error(err?.message || 'Failed to save invoice');
       return null;
     } finally {
       setSaving(false);

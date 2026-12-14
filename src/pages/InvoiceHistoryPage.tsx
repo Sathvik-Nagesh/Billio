@@ -4,7 +4,6 @@ import { Button, Badge } from '@/components/ui';
 import { invoiceRepository } from '@/lib/db/repositories/invoiceRepository';
 import { useBusinessStore } from '@/stores/useBusinessStore';
 import { useInvoiceStore, invoiceToFormState } from '@/stores/useInvoiceStore';
-import { generateInvoiceNumber } from '@/lib/utils/invoiceNumber';
 import { formatINR } from '@/lib/utils/currency';
 import { useNavigate } from 'react-router-dom';
 import type { Invoice } from '@/types';
@@ -64,10 +63,17 @@ export function InvoiceHistoryPage() {
       toast.error('Cannot duplicate: The associated business profile was deleted');
       return;
     }
-    const nextNum = invoiceRepository.getNextSequenceNumber(biz.id);
-    const newNumber = generateInvoiceNumber(biz, nextNum);
-    invoiceRepository.duplicate(inv.id, newNumber);
+    const { invoiceNumber: newNumber } = invoiceRepository.generateNextUniqueInvoiceNumber(biz);
+    const dup = invoiceRepository.duplicate(inv.id, newNumber);
     load();
+    if (dup) {
+      toast.success(`Duplicated as ${dup.invoiceNumber}`, {
+        action: {
+          label: 'Edit',
+          onClick: () => handleView(dup),
+        },
+      });
+    }
   };
 
   const handleDelete = (id: string) => {

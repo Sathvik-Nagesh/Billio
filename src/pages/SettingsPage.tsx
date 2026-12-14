@@ -1,6 +1,6 @@
 import React from 'react';
 import { Moon, Sun, Keyboard, Info, Calendar, MessageSquare, Download, Upload, AlertTriangle, RefreshCw, CheckCircle2, User, Sparkles, LogOut, Shield } from 'lucide-react';
-import { Card, CardHeader, CardTitle, CardContent, Switch, Separator, Button } from '@/components/ui';
+import { Card, CardHeader, CardTitle, CardContent, Switch, Separator, Button, DropdownSelect } from '@/components/ui';
 import { useThemeStore } from '@/stores/useThemeStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useAppSettingsStore, DEFAULT_WHATSAPP_TEMPLATE } from '@/stores/useAppSettingsStore';
@@ -17,7 +17,20 @@ const SHORTCUTS = [
   { key: 'Ctrl + P', action: 'Print Invoice' },
 ];
 
-const SELECT_CLS = "h-9 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition-all";
+const ROUND_OFF_OPTIONS: { value: Exclude<RoundOffMode, 'manual'>; label: string }[] = [
+  { value: 'none', label: 'Off (Exact Amount)' },
+  { value: 'nearest_1', label: 'Nearest ₹1 (Default)' },
+  { value: 'nearest_5', label: 'Nearest ₹5' },
+  { value: 'nearest_10', label: 'Nearest ₹10 (Nearest 0)' },
+  { value: 'floor_10', label: 'Round Down to 0 (↓10, e.g. 408 → 400)' },
+  { value: 'nearest_50', label: 'Nearest ₹50 (e.g. 408 → 400)' },
+  { value: 'nearest_100', label: 'Nearest ₹100 (e.g. 408 → 400)' },
+];
+
+const DOCUMENT_LABEL_OPTIONS = [
+  { value: 'invoice', label: 'Invoice' },
+  { value: 'bill', label: 'Bill' },
+];
 
 export function SettingsPage() {
   const { mode, toggleMode } = useThemeStore();
@@ -185,16 +198,12 @@ export function SettingsPage() {
               <label className="block text-sm font-medium text-[var(--color-text-primary)] mb-1.5">
                 Date Format
               </label>
-              <select
+              <DropdownSelect
                 id="settings-date-format"
                 value={dateFormat}
-                onChange={(e) => setDateFormat(e.target.value)}
-                className={SELECT_CLS}
-              >
-                {DATE_FORMAT_OPTIONS.map(opt => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </select>
+                onValueChange={setDateFormat}
+                options={DATE_FORMAT_OPTIONS}
+              />
               <p className="text-xs text-[var(--color-text-muted)] mt-1.5">
                 Applies to invoice dates, due dates, history view, and PDF exports.
               </p>
@@ -203,15 +212,12 @@ export function SettingsPage() {
               <label className="block text-sm font-medium text-[var(--color-text-primary)] mb-1.5">
                 Document Label
               </label>
-              <select
+              <DropdownSelect
                 id="settings-document-label"
                 value={documentLabel}
-                onChange={(e) => setDocumentLabel(e.target.value as 'invoice' | 'bill')}
-                className={SELECT_CLS}
-              >
-                <option value="invoice">Invoice</option>
-                <option value="bill">Bill</option>
-              </select>
+                onValueChange={(val) => setDocumentLabel(val as 'invoice' | 'bill')}
+                options={DOCUMENT_LABEL_OPTIONS}
+              />
               <p className="text-xs text-[var(--color-text-muted)] mt-1.5">
                 Choose whether your generated PDFs are titled "Invoice" or "Bill".
               </p>
@@ -220,20 +226,12 @@ export function SettingsPage() {
               <label className="block text-sm font-medium text-[var(--color-text-primary)] mb-1.5">
                 Default Bill Round Off
               </label>
-              <select
+              <DropdownSelect
                 id="settings-default-roundoff"
                 value={defaultRoundOffMode}
-                onChange={(e) => setDefaultRoundOffMode(e.target.value as Exclude<RoundOffMode, 'manual'>)}
-                className={SELECT_CLS}
-              >
-                <option value="none">Off (Exact Amount)</option>
-                <option value="nearest_1">Nearest ₹1 (Default)</option>
-                <option value="nearest_5">Nearest ₹5</option>
-                <option value="nearest_10">Nearest ₹10 (Nearest 0)</option>
-                <option value="floor_10">Round Down to 0 (↓10, e.g. 408 → 400)</option>
-                <option value="nearest_50">Nearest ₹50 (e.g. 408 → 400)</option>
-                <option value="nearest_100">Nearest ₹100 (e.g. 408 → 400)</option>
-              </select>
+                onValueChange={(val) => setDefaultRoundOffMode(val as Exclude<RoundOffMode, 'manual'>)}
+                options={ROUND_OFF_OPTIONS}
+              />
               <p className="text-xs text-[var(--color-text-muted)] mt-1.5">
                 Applied automatically to new bills. You can still adjust or edit round off manually per bill.
               </p>
@@ -411,7 +409,19 @@ export function SettingsPage() {
               </div>
               
               {updateStatus === 'idle' || updateStatus === 'error' ? (
-                <Button onClick={() => updater.checkForUpdates()} size="sm" variant="outline" className="gap-2">
+                <Button
+                  onClick={async () => {
+                    const res = await updater.checkForUpdates();
+                    if (res?.status === 'dev-mode') {
+                      toast.info(res.message || 'Update checks run in packaged production builds.');
+                    } else if (res?.status === 'error') {
+                      toast.error(res.message || 'Failed to check for updates.');
+                    }
+                  }}
+                  size="sm"
+                  variant="outline"
+                  className="gap-2"
+                >
                   <RefreshCw size={14} /> Check for Updates
                 </Button>
               ) : updateStatus === 'checking' ? (

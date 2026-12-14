@@ -29,7 +29,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <Toaster position="top-right" richColors />
+      <Toaster
+        position="top-right"
+        richColors
+        offset={{ top: 68, right: 16 }}
+        mobileOffset={{ top: 68, left: 12, right: 12 }}
+      />
       <div className="flex h-screen w-full overflow-hidden bg-[var(--color-surface-secondary)] relative">
         <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
         <div className="flex flex-col flex-1 overflow-hidden min-w-0 w-full">

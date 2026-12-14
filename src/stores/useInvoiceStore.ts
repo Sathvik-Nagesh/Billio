@@ -107,6 +107,7 @@ interface InvoiceStore {
   editingInvoiceId: string | null;
   paginationMeasurements: PaginationMeasurements | null;
   setPaginationMeasurements: (measurements: PaginationMeasurements | null) => void;
+  setEditingInvoiceId: (id: string | null) => void;
   resetForm: () => void;
   loadInvoice: (form: InvoiceFormState, id: string) => void;
   updateField: <K extends keyof InvoiceFormState>(key: K, value: InvoiceFormState[K]) => void;
@@ -169,6 +170,8 @@ export const useInvoiceStore = create<InvoiceStore>()((set) => ({
   paginationMeasurements: null,
 
   setPaginationMeasurements: (measurements) => set({ paginationMeasurements: measurements }),
+
+  setEditingInvoiceId: (id) => set({ editingInvoiceId: id }),
 
   resetForm: () => {
     const { form, calculations } = recalculateFromForm(defaultState());

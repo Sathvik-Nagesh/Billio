@@ -1,4 +1,6 @@
 import React from 'react';
+import * as SelectPrimitive from '@radix-ui/react-select';
+import { Check, ChevronDown } from 'lucide-react';
 
 
 // Button
@@ -130,6 +132,72 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
   )
 );
 Select.displayName = 'Select';
+
+// Portal-backed Custom Select (never clipped or blocked by overflow/stacking contexts)
+export interface DropdownOption {
+  value: string;
+  label: string;
+}
+
+export interface DropdownSelectProps {
+  id?: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  options: DropdownOption[];
+  placeholder?: string;
+  className?: string;
+  disabled?: boolean;
+}
+
+export function DropdownSelect({
+  id,
+  value,
+  onValueChange,
+  options,
+  placeholder = 'Select...',
+  className,
+  disabled,
+}: DropdownSelectProps) {
+  return (
+    <SelectPrimitive.Root value={value} onValueChange={onValueChange} disabled={disabled}>
+      <SelectPrimitive.Trigger
+        id={id}
+        className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-left text-sm text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition-all duration-150 disabled:opacity-50 cursor-pointer ${className ?? ''}`}
+      >
+        <span className="truncate flex-1">
+          <SelectPrimitive.Value placeholder={placeholder} />
+        </span>
+        <SelectPrimitive.Icon className="shrink-0 text-[var(--color-text-muted)]">
+          <ChevronDown size={15} />
+        </SelectPrimitive.Icon>
+      </SelectPrimitive.Trigger>
+      <SelectPrimitive.Portal>
+        <SelectPrimitive.Content
+          position="popper"
+          sideOffset={4}
+          className="z-[200] max-h-64 min-w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-xl animate-fade-in"
+        >
+          <SelectPrimitive.Viewport className="p-1 max-h-60 overflow-y-auto">
+            {options.map((opt) => (
+              <SelectPrimitive.Item
+                key={opt.value}
+                value={opt.value}
+                className="relative flex w-full cursor-pointer select-none items-center rounded-lg py-2 pl-8 pr-3 text-xs sm:text-sm outline-none data-[highlighted]:bg-[var(--color-primary-50)] dark:data-[highlighted]:bg-[var(--color-primary-950)] data-[highlighted]:text-[var(--color-primary)] data-[state=checked]:font-semibold"
+              >
+                <span className="absolute left-2.5 flex h-3.5 w-3.5 items-center justify-center text-[var(--color-primary)]">
+                  <SelectPrimitive.ItemIndicator>
+                    <Check size={14} />
+                  </SelectPrimitive.ItemIndicator>
+                </span>
+                <SelectPrimitive.ItemText>{opt.label}</SelectPrimitive.ItemText>
+              </SelectPrimitive.Item>
+            ))}
+          </SelectPrimitive.Viewport>
+        </SelectPrimitive.Content>
+      </SelectPrimitive.Portal>
+    </SelectPrimitive.Root>
+  );
+}
 
 // Separator
 export const Separator = ({ className, orientation = 'horizontal', ...props }: React.HTMLAttributes<HTMLDivElement> & { orientation?: 'horizontal' | 'vertical' }) => (

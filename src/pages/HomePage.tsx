@@ -7,10 +7,10 @@ import { businessRepository } from '@/lib/db/repositories/businessRepository';
 import { useBusinessStore } from '@/stores/useBusinessStore';
 import { useInvoiceStore, invoiceToFormState } from '@/stores/useInvoiceStore';
 import { DailyFairTallyModal } from '@/components/invoice/DailyFairTallyModal';
-import { generateInvoiceNumber } from '@/lib/utils/invoiceNumber';
 import { formatINR } from '@/lib/utils/currency';
 import type { Invoice, Business } from '@/types';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
+import { toast } from 'sonner';
 
 export function HomePage() {
   const navigate = useNavigate();
@@ -107,7 +107,7 @@ export function HomePage() {
 
   const handleDuplicateLast = () => {
     if (!activeBusiness) {
-      alert('Please set up a business profile first.');
+      toast.error('Please set up a business profile first.');
       return;
     }
     const last = invoiceRepository.getAll()[0];
@@ -115,13 +115,14 @@ export function HomePage() {
       handleNewInvoice();
       return;
     }
-    const nextNum = invoiceRepository.getNextSequenceNumber(activeBusiness.id);
-    const newNumber = generateInvoiceNumber(activeBusiness, nextNum);
+    const targetBiz = businesses.find(b => b.id === last.businessId) ?? activeBusiness;
+    const { invoiceNumber: newNumber } = invoiceRepository.generateNextUniqueInvoiceNumber(targetBiz);
     const dup = invoiceRepository.duplicate(last.id, newNumber);
     if (dup) {
       const fullDup = invoiceRepository.getById(dup.id);
       if (fullDup) {
         loadInvoice(invoiceToFormState(fullDup, 'draft'), fullDup.id);
+        toast.success(`Duplicated as ${fullDup.invoiceNumber}`);
         navigate('/invoice/new');
       }
     }

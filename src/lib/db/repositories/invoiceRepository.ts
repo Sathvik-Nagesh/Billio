@@ -1,6 +1,7 @@
 import { db, generateId } from '../index';
-import type { Invoice, InvoiceItem } from '../../../types';
+import type { Business, Invoice, InvoiceItem } from '../../../types';
 import { businessRepository } from './businessRepository';
+import { generateInvoiceNumber } from '../../utils/invoiceNumber';
 
 const INV_COLLECTION = 'invoices' as const;
 const ITEM_COLLECTION = 'invoice_items' as const;
@@ -58,10 +59,42 @@ export const invoiceRepository = {
     return matched.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   },
 
+  isInvoiceNumberTaken(invoiceNumber: string, excludeInvoiceId?: string | null): boolean {
+    const normalized = (invoiceNumber || '').trim().toLowerCase();
+    if (!normalized) return false;
+    const invoices = db.getCollection<Invoice>(INV_COLLECTION);
+    return invoices.some(
+      (i) => i.id !== excludeInvoiceId && (i.invoiceNumber || '').trim().toLowerCase() === normalized
+    );
+  },
+
+  generateNextUniqueInvoiceNumber(
+    business: Business,
+    excludeInvoiceId?: string | null
+  ): { invoiceNumber: string; sequenceNumber: number } {
+    let seq = this.getNextSequenceNumber(business.id);
+    let candidate = generateInvoiceNumber(business, seq);
+    let guard = 0;
+    while (this.isInvoiceNumberTaken(candidate, excludeInvoiceId) && guard < 10000) {
+      seq += 1;
+      candidate = generateInvoiceNumber(business, seq);
+      guard += 1;
+    }
+    return { invoiceNumber: candidate, sequenceNumber: seq };
+  },
+
   create(data: Omit<Invoice, 'id' | 'createdAt' | 'updatedAt'>, items: Omit<InvoiceItem, 'id' | 'invoiceId'>[]): Invoice {
+    const cleanNumber = (data.invoiceNumber || '').trim();
+    if (!cleanNumber) {
+      throw new Error('Invoice number cannot be empty.');
+    }
+    if (this.isInvoiceNumberTaken(cleanNumber)) {
+      throw new Error(`Invoice number "${cleanNumber}" already exists.`);
+    }
+
     const now = new Date().toISOString();
     const id = generateId();
-    const invoice: Invoice = { ...data, id, createdAt: now, updatedAt: now };
+    const invoice: Invoice = { ...data, invoiceNumber: cleanNumber, id, createdAt: now, updatedAt: now };
 
     const invoices = db.getCollection<Invoice>(INV_COLLECTION);
     invoices.push(invoice);
@@ -73,7 +106,7 @@ export const invoiceRepository = {
     }
     db.setCollection(ITEM_COLLECTION, allItems);
 
-    this.incrementSequence(data.businessId);
+    this.incrementSequence(data.businessId, cleanNumber);
 
     // Asynchronously sync to Convex cloud
     import('../../convex/syncEngine').then(({ convexSyncEngine }) => {
@@ -88,16 +121,38 @@ export const invoiceRepository = {
     const idx = invoices.findIndex(i => i.id === id);
     if (idx === -1) return null;
 
-    invoices[idx] = { ...invoices[idx], ...data, id, updatedAt: new Date().toISOString() };
+    const patchData = { ...data };
+    if (patchData.invoiceNumber !== undefined) {
+      const cleanNumber = patchData.invoiceNumber.trim();
+      if (!cleanNumber) {
+        throw new Error('Invoice number cannot be empty.');
+      }
+      if (this.isInvoiceNumberTaken(cleanNumber, id)) {
+        throw new Error(`Invoice number "${cleanNumber}" already exists.`);
+      }
+      patchData.invoiceNumber = cleanNumber;
+    }
+
+    invoices[idx] = { ...invoices[idx], ...patchData, id, updatedAt: new Date().toISOString() };
     db.setCollection(INV_COLLECTION, invoices);
 
+    let syncedItems: InvoiceItem[];
     if (items !== undefined) {
       const remainingItems = db.getCollection<InvoiceItem>(ITEM_COLLECTION).filter(i => i.invoiceId !== id);
+      const newItems: InvoiceItem[] = [];
       for (let i = 0; i < items.length; i++) {
-        remainingItems.push({ ...items[i], id: generateId(), invoiceId: id, sortOrder: i });
+        newItems.push({ ...items[i], id: generateId(), invoiceId: id, sortOrder: i });
       }
-      db.setCollection(ITEM_COLLECTION, remainingItems);
+      db.setCollection(ITEM_COLLECTION, [...remainingItems, ...newItems]);
+      syncedItems = newItems;
+    } else {
+      syncedItems = this.getItems(id);
     }
+
+    import('../../convex/syncEngine').then(({ convexSyncEngine }) => {
+      convexSyncEngine.syncInvoice(invoices[idx], syncedItems);
+    }).catch(() => {});
+
     return invoices[idx];
   },
 
@@ -106,12 +161,27 @@ export const invoiceRepository = {
     db.setCollection(ITEM_COLLECTION, db.getCollection<InvoiceItem>(ITEM_COLLECTION).filter(i => i.invoiceId !== id));
   },
 
-  duplicate(id: string, newInvoiceNumber: string): Invoice | null {
+  duplicate(id: string, newInvoiceNumber?: string): Invoice | null {
     const original = this.getById(id);
     if (!original) return null;
+
+    let finalNumber = (newInvoiceNumber || '').trim();
+    if (!finalNumber || this.isInvoiceNumberTaken(finalNumber)) {
+      const biz = businessRepository.getById(original.businessId);
+      if (biz) {
+        finalNumber = this.generateNextUniqueInvoiceNumber(biz).invoiceNumber;
+      } else {
+        let copyIdx = 1;
+        do {
+          finalNumber = `${original.invoiceNumber}-COPY-${copyIdx}`;
+          copyIdx += 1;
+        } while (this.isInvoiceNumberTaken(finalNumber) && copyIdx < 1000);
+      }
+    }
+
     const { id: _id, createdAt: _c, updatedAt: _u, invoiceNumber: _n, pdfPath: _p, items, ...rest } = original;
     return this.create(
-      { ...rest, invoiceNumber: newInvoiceNumber, invoiceDate: new Date().toISOString().split('T')[0], status: 'draft' },
+      { ...rest, invoiceNumber: finalNumber, invoiceDate: new Date().toISOString().split('T')[0], status: 'draft' },
       (items ?? []).map(({ id: _iid, invoiceId: _inv, ...item }) => item)
     );
   },
@@ -126,14 +196,30 @@ export const invoiceRepository = {
     return Math.max(nextSeq, startNumber);
   },
 
-  incrementSequence(businessId: string): void {
+  incrementSequence(businessId: string, usedInvoiceNumber?: string): void {
     const sequences = db.getCollection<Sequence>(SEQ_COLLECTION);
     const yearKey = this.getYearKey();
     const idx = sequences.findIndex(s => s.businessId === businessId && s.yearKey === yearKey);
+    const business = businessRepository.getById(businessId);
+    const startNumber = business?.invoiceStartNumber ?? 1;
+
+    const currentLast = idx === -1 ? 0 : sequences[idx].lastNumber;
+    let nextLast = Math.max(currentLast + 1, startNumber);
+
+    if (usedInvoiceNumber && business) {
+      const match = usedInvoiceNumber.match(/(\d+)$/);
+      if (match) {
+        const trailing = parseInt(match[1], 10);
+        if (!isNaN(trailing) && trailing >= 1 && generateInvoiceNumber(business, trailing) === usedInvoiceNumber) {
+          nextLast = Math.max(nextLast, trailing);
+        }
+      }
+    }
+
     if (idx === -1) {
-      sequences.push({ businessId, yearKey, lastNumber: 1 });
+      sequences.push({ businessId, yearKey, lastNumber: nextLast });
     } else {
-      sequences[idx].lastNumber += 1;
+      sequences[idx].lastNumber = nextLast;
     }
     db.setCollection(SEQ_COLLECTION, sequences);
   },

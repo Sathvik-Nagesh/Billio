@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { Sparkles, ArrowRight, ArrowLeft, X, Check, Keyboard } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { ArrowRight, ArrowLeft, X, Check, Keyboard } from 'lucide-react';
 import { useTourStore, MAIN_APP_TOUR_STEPS } from '@/stores/useTourStore';
 import { Button } from '@/components/ui';
 
@@ -14,9 +15,18 @@ export function InteractiveTour() {
   const { isTourActive, currentStepIndex, nextStep, prevStep, skipTour, endTour } = useTourStore();
   const [targetRect, setTargetRect] = useState<TargetRect | null>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const currentStep = MAIN_APP_TOUR_STEPS[currentStepIndex];
   const isLastStep = currentStepIndex === MAIN_APP_TOUR_STEPS.length - 1;
+
+  // Navigate to the step's route if tour was launched from another page (like Settings)
+  useEffect(() => {
+    if (isTourActive && currentStep?.route && location.pathname !== currentStep.route) {
+      navigate(currentStep.route);
+    }
+  }, [isTourActive, currentStep, location.pathname, navigate]);
 
   // Calculate position of the spotlighted element
   useEffect(() => {
@@ -91,7 +101,14 @@ export function InteractiveTour() {
   }
 
   return (
-    <div className="fixed inset-0 z-[100] pointer-events-auto overflow-hidden animate-fade-in">
+    <div
+      className="fixed inset-0 z-[100] pointer-events-auto overflow-hidden animate-fade-in"
+      onClick={(e) => {
+        if (tooltipRef.current && !tooltipRef.current.contains(e.target as Node)) {
+          skipTour();
+        }
+      }}
+    >
       {/* SVG Cutout Backdrop */}
       <svg className="w-full h-full absolute inset-0 pointer-events-none">
         <defs>

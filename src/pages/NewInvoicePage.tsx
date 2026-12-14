@@ -6,7 +6,6 @@ import { InvoicePrintLayout } from '@/components/invoice/InvoicePrintLayout';
 import { InvoiceActions } from '@/components/invoice/InvoiceActions';
 import { useBusinessStore } from '@/stores/useBusinessStore';
 import { useInvoiceStore } from '@/stores/useInvoiceStore';
-import { generateInvoiceNumber } from '@/lib/utils/invoiceNumber';
 import { invoiceRepository } from '@/lib/db/repositories/invoiceRepository';
 import { Button } from '@/components/ui';
 import { Building2, Eye, FileEdit } from 'lucide-react';
@@ -17,17 +16,20 @@ export function NewInvoicePage() {
   const { form, updateField, editingInvoiceId } = useInvoiceStore();
   const [mobileTab, setMobileTab] = React.useState<'form' | 'preview'>('form');
 
-  // Auto-set business and generate invoice number
+  // Auto-set business and generate a guaranteed unique invoice number (runs on mount & after form reset)
   useEffect(() => {
-    if (!form.businessId && activeBusiness) {
-      updateField('businessId', activeBusiness.id);
+    const targetBiz =
+      (form.businessId ? businesses.find(b => b.id === form.businessId) : null) ||
+      activeBusiness;
+
+    if (!form.businessId && targetBiz) {
+      updateField('businessId', targetBiz.id);
     }
-    if (!form.invoiceNumber && activeBusiness && !editingInvoiceId) {
-      const nextNum = invoiceRepository.getNextSequenceNumber(activeBusiness.id);
-      const num = generateInvoiceNumber(activeBusiness, nextNum);
-      updateField('invoiceNumber', num);
+    if (!form.invoiceNumber && targetBiz && !editingInvoiceId) {
+      const { invoiceNumber } = invoiceRepository.generateNextUniqueInvoiceNumber(targetBiz);
+      updateField('invoiceNumber', invoiceNumber);
     }
-  }, [activeBusiness]);
+  }, [activeBusiness, businesses, form.businessId, form.invoiceNumber, editingInvoiceId]);
 
   // No businesses set up yet
   if (businesses.length === 0) {

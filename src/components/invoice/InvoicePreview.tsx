@@ -69,6 +69,7 @@ export function InvoicePreview() {
     setMeasurements(null);
   }, [
     form.items,
+    form.invoiceNumber,
     form.templateId,
     form.themeOverrides,
     form.invoiceLanguage,
