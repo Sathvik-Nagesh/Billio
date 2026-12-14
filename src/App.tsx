@@ -10,6 +10,8 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { AuthPage } from '@/components/auth/AuthPage';
 import { InteractiveOnboarding } from '@/components/onboarding/InteractiveOnboarding';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { updater, type UpdateInfo } from './lib/updater';
 
 const HomePage = lazy(() => import('@/pages/HomePage').then(m => ({ default: m.HomePage })));
 const NewInvoicePage = lazy(() => import('@/pages/NewInvoicePage').then(m => ({ default: m.NewInvoicePage })));
@@ -44,19 +46,56 @@ function KeyboardShortcuts() {
       if (e.key === 's' || e.key === 'S') {
         // PDF download — trigger via button click
         e.preventDefault();
-        const btn = document.getElementById('invoice-pdf-btn') as HTMLButtonElement | null;
+        const btn = (document.getElementById('top-invoice-pdf-btn') || document.getElementById('invoice-pdf-btn')) as HTMLButtonElement | null;
         btn?.click();
       }
       if (e.key === 'p' || e.key === 'P') {
         // Print
         e.preventDefault();
-        const btn = document.getElementById('invoice-print-btn') as HTMLButtonElement | null;
+        const btn = (document.getElementById('top-invoice-print-btn') || document.getElementById('invoice-print-btn')) as HTMLButtonElement | null;
         btn?.click();
       }
     };
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
   }, [navigate, resetForm]);
+
+  return null;
+}
+
+function GlobalUpdateNotifier() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const unsubAvailable = updater.on('updater:available', (info?: UpdateInfo) => {
+      const version = info?.version ? ` v${info.version}` : '';
+      toast.info(`Billio update${version} is available`, {
+        description: 'Auto-backup runs automatically before download & install.',
+        duration: 10000,
+        action: {
+          label: 'Open Updates',
+          onClick: () => navigate('/settings'),
+        },
+      });
+    });
+
+    const unsubDownloaded = updater.on('updater:downloaded', (info?: UpdateInfo) => {
+      const version = info?.version ? ` v${info.version}` : '';
+      toast.success(`Billio update${version} ready to install`, {
+        description: 'A safety backup will be created before restarting.',
+        duration: 12000,
+        action: {
+          label: 'Install Now',
+          onClick: () => navigate('/settings'),
+        },
+      });
+    });
+
+    return () => {
+      unsubAvailable();
+      unsubDownloaded();
+    };
+  }, [navigate]);
 
   return null;
 }
@@ -102,6 +141,7 @@ export default function App() {
           <HashRouter>
             <AppLayout>
               <KeyboardShortcuts />
+              <GlobalUpdateNotifier />
               <Suspense fallback={<RouteLoading />}>
                 <Routes>
                   <Route path="/" element={<HomePage />} />

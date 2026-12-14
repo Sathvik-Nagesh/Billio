@@ -27,7 +27,7 @@ export function SettingsPage() {
   // Backup state
   const [isRestoreOpen, setIsRestoreOpen] = React.useState(false);
   const [restorePreview, setRestorePreview] = React.useState<RestorePreview | null>(null);
-  const [restoreData, setRestoreData] = React.useState<{db: any, settings: any} | null>(null);
+  const [restoreData, setRestoreData] = React.useState<{db: any, settings: any, tenantsDb?: Record<string, any>} | null>(null);
   const [autoBackupFirst, setAutoBackupFirst] = React.useState(true);
   
   // Updater state
@@ -78,7 +78,7 @@ export function SettingsPage() {
     if (res.success) {
       toast.dismiss('restore');
       setRestorePreview(res.preview);
-      setRestoreData({ db: res.dbData, settings: res.settings });
+      setRestoreData({ db: res.dbData, settings: res.settings, tenantsDb: res.tenantsDb });
       setIsRestoreOpen(true);
     } else {
       toast.error(res.error, { id: 'restore' });
@@ -90,7 +90,7 @@ export function SettingsPage() {
     if (!restoreData) return;
     setIsRestoreOpen(false);
     toast.loading('Restoring data...', { id: 'restore' });
-    const res = await restoreBackup(restoreData.db, restoreData.settings, autoBackupFirst);
+    const res = await restoreBackup(restoreData.db, restoreData.settings, autoBackupFirst, restoreData.tenantsDb);
     if (!res.success) {
       toast.error(res.error, { id: 'restore' });
     }
@@ -427,7 +427,20 @@ export function SettingsPage() {
                   {updateInfo?.version && (
                     <span className="text-xs text-[var(--color-primary)] font-semibold">v{updateInfo.version}</span>
                   )}
-                  <Button onClick={() => updater.downloadUpdate(updateInfo?.downloadUrl)} size="sm" variant="default" className="gap-2">
+                  <Button
+                    onClick={async () => {
+                      toast.loading('Backing up your data before downloading update...', { id: 'update-download' });
+                      const res = await updater.downloadUpdate(updateInfo?.downloadUrl);
+                      if (res.backupFilename) {
+                        toast.success(`Safety backup saved (${res.backupFilename}). Downloading update...`, { id: 'update-download' });
+                      } else {
+                        toast.dismiss('update-download');
+                      }
+                    }}
+                    size="sm"
+                    variant="default"
+                    className="gap-2"
+                  >
                     <Download size={14} /> Download Update
                   </Button>
                 </div>
@@ -440,15 +453,17 @@ export function SettingsPage() {
                 </div>
               ) : updateStatus === 'downloaded' ? (
                 <Button onClick={async () => {
-                  toast.loading('Creating backup before update...', { id: 'update-backup' });
-                  await createBackup();
-                  toast.success('Backup created', { id: 'update-backup' });
-                  updater.installUpdate();
+                  toast.loading('Creating safety backup before installing update...', { id: 'update-backup' });
+                  await updater.installUpdate();
+                  toast.success('Safety backup complete — installing update...', { id: 'update-backup' });
                 }} size="sm" variant="default" className="bg-emerald-600 hover:bg-emerald-700">
                   Restart & Install
                 </Button>
               ) : null}
             </div>
+            <p className="text-[11px] text-[var(--color-text-muted)]">
+              A full safety backup of your businesses, invoices, books, and settings is automatically created before downloading or installing updates.
+            </p>
           </CardContent>
         </Card>
 

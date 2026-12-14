@@ -2,6 +2,8 @@
  * Universal updater API for Electron, Mobile APK (Capacitor), and PWA.
  */
 
+import { createAutoBackup } from './backup';
+
 const isElectron = (): boolean => {
   return typeof window !== 'undefined' &&
     typeof (window as any).require === 'function';
@@ -57,7 +59,7 @@ export const updater = {
   async getVersion(): Promise<string> {
     const ipc = getIpc();
     if (ipc) return ipc.invoke('get-app-version');
-    return '1.1.26'; // current Billio release version
+    return typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.1.27';
   },
 
   /** Trigger check for updates (Electron, APK, or PWA) */
@@ -139,11 +141,14 @@ export const updater = {
     }
   },
 
-  /** Start downloading or redirecting to the latest release / APK */
-  async downloadUpdate(downloadUrl?: string): Promise<{ status: string; message?: string }> {
+  /** Start downloading or redirecting to the latest release / APK (with automatic safety backup) */
+  async downloadUpdate(downloadUrl?: string): Promise<{ status: string; message?: string; backupFilename?: string }> {
+    const backup = await createAutoBackup('pre-download');
+
     const ipc = getIpc();
     if (ipc) {
-      return ipc.invoke('download-update');
+      const res = await ipc.invoke('download-update');
+      return { ...res, backupFilename: backup.filename };
     }
 
     const target = downloadUrl || 'https://github.com/Sathvik-Nagesh/Billio/releases/latest';
@@ -152,7 +157,7 @@ export const updater = {
     if (isCapacitor() && typeof (window as any).Capacitor?.openUrl === 'function') {
       try {
         await (window as any).Capacitor.openUrl({ url: target });
-        return { status: 'downloading', message: 'Downloading update APK...' };
+        return { status: 'downloading', message: 'Downloading update APK...', backupFilename: backup.filename };
       } catch {
         // fallback to window.open
       }
@@ -164,14 +169,16 @@ export const updater = {
       window.location.href = target;
     }
 
-    return { status: 'downloading', message: 'Opening latest release...' };
+    return { status: 'downloading', message: 'Opening latest release...', backupFilename: backup.filename };
   },
 
-  /** Quit and install the downloaded update */
-  installUpdate(): void {
+  /** Create safety backup and then quit and install the downloaded update */
+  async installUpdate(): Promise<void> {
+    await createAutoBackup('pre-install');
+
     const ipc = getIpc();
     if (ipc) {
-      ipc.invoke('install-update');
+      await ipc.invoke('install-update');
       return;
     }
     // Web / PWA reload
@@ -184,8 +191,9 @@ export const updater = {
   on(event: UpdaterEventType, callback: EventListener): () => void {
     const ipc = getIpc();
     if (ipc) {
-      ipc.on(event, (_: any, data: any) => callback(data));
-      return () => ipc.removeListener(event, callback);
+      const wrapper = (_: any, data: any) => callback(data);
+      ipc.on(event, wrapper);
+      return () => ipc.removeListener(event, wrapper);
     }
 
     if (!listeners.has(event)) {

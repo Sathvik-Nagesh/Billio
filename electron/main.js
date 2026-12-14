@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain } from 'electron';
 import path from 'path';
+import fs from 'fs';
 import pkg from 'electron-updater';
 const { autoUpdater } = pkg;
 import isDev from 'electron-is-dev';
@@ -73,6 +74,50 @@ ipcMain.handle('download-update', async () => {
 
 ipcMain.handle('install-update', () => {
   autoUpdater.quitAndInstall(false, true); // silent=false, forceRunAfter=true
+});
+
+ipcMain.handle('get-backups-dir', () => {
+  return path.join(app.getPath('userData'), 'backups');
+});
+
+ipcMain.handle('save-auto-backup', async (_event, payload) => {
+  try {
+    const safeName = path.basename(String(payload?.filename || `Billio_AutoBackup_${Date.now()}.zip`));
+    const buffer = Buffer.from(payload?.data || []);
+
+    const backupsDir = path.join(app.getPath('userData'), 'backups');
+    fs.mkdirSync(backupsDir, { recursive: true });
+    const userDataPath = path.join(backupsDir, safeName);
+    fs.writeFileSync(userDataPath, buffer);
+
+    // Keep only the latest 15 auto-backups in userData/backups
+    try {
+      const files = fs.readdirSync(backupsDir)
+        .filter((f) => f.endsWith('.zip'))
+        .map((f) => ({ name: f, mtime: fs.statSync(path.join(backupsDir, f)).mtimeMs }))
+        .sort((a, b) => b.mtime - a.mtime);
+      for (const old of files.slice(15)) {
+        fs.unlinkSync(path.join(backupsDir, old.name));
+      }
+    } catch {
+      // Non-fatal cleanup error
+    }
+
+    let downloadsPath = '';
+    try {
+      const downloadsDir = app.getPath('downloads');
+      if (downloadsDir) {
+        downloadsPath = path.join(downloadsDir, safeName);
+        fs.writeFileSync(downloadsPath, buffer);
+      }
+    } catch {
+      // Non-fatal if Downloads folder is unavailable
+    }
+
+    return { success: true, userDataPath, downloadsPath };
+  } catch (err) {
+    return { success: false, error: err?.message ?? 'Failed to save auto-backup.' };
+  }
 });
 
 // ─── Window Creation ──────────────────────────────────────────────────────────

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Plus,
   RefreshCw,
@@ -18,7 +18,7 @@ import {
   Phone,
   Coins
 } from 'lucide-react';
-import { Button, Input, FormField, Separator } from '@/components/ui';
+import { Button, Input, FormField, Separator, Switch } from '@/components/ui';
 import { useInvoiceStore } from '@/stores/useInvoiceStore';
 import { useBusinessStore } from '@/stores/useBusinessStore';
 import { CustomerAutocomplete } from './CustomerAutocomplete';
@@ -99,6 +99,7 @@ export function InvoiceForm() {
     toggleShowIsbn,
     toggleShowSlNo,
     toggleShowAuthor,
+    toggleShowDueDate,
     setBulkQuantity,
     setQuickDiscount,
     setRoundOffMode,
@@ -119,6 +120,18 @@ export function InvoiceForm() {
   const [isEditingRoundOff, setIsEditingRoundOff] = useState(false);
   const [targetTotalDraft, setTargetTotalDraft] = useState('');
   const [isEditingTargetTotal, setIsEditingTargetTotal] = useState(false);
+  const columnSettingsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isColumnSettingsOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (columnSettingsRef.current && !columnSettingsRef.current.contains(e.target as Node)) {
+        setIsColumnSettingsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isColumnSettingsOpen]);
 
   // Sync active business only when form has no business selected yet
   useEffect(() => {
@@ -189,6 +202,18 @@ export function InvoiceForm() {
 
   const handleSetExactCash = () => {
     updateField('receivedAmount', calculations.grandTotal);
+  };
+
+  const handleSetDueDaysFromInvoice = (days: number) => {
+    const baseStr = form.invoiceDate || new Date().toISOString().split('T')[0];
+    const [y, m, d] = baseStr.split('-').map(Number);
+    const dt = (y && m && d) ? new Date(y, m - 1, d) : new Date();
+    dt.setDate(dt.getDate() + days);
+    const yyyy = dt.getFullYear();
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getDate()).padStart(2, '0');
+    if (!form.showDueDate) toggleShowDueDate();
+    updateField('dueDate', `${yyyy}-${mm}-${dd}`);
   };
 
   const handleManualRoundOffChange = (raw: string) => {
@@ -333,6 +358,16 @@ export function InvoiceForm() {
                   className="h-9"
                 />
               </div>
+              <div className="sm:col-span-2">
+                <label className="text-[11px] font-semibold text-[var(--color-text-muted)] block mb-1">Bill Notes (optional)</label>
+                <Input
+                  id="form-customer-notes"
+                  value={form.customerNotes}
+                  onChange={(e) => updateField('customerNotes', e.target.value)}
+                  placeholder="e.g. Dispatched via courier, remarks..."
+                  className="h-9"
+                />
+              </div>
             </div>
           )}
         </div>
@@ -367,7 +402,7 @@ export function InvoiceForm() {
             </button>
 
             {/* Columns Settings Toggle */}
-            <div className="relative">
+            <div className="relative" ref={columnSettingsRef}>
               <button
                 type="button"
                 onClick={() => setIsColumnSettingsOpen(!isColumnSettingsOpen)}
@@ -568,7 +603,11 @@ export function InvoiceForm() {
             max={form.discountType === 'percentage' ? 100 : undefined}
             step={form.discountType === 'percentage' ? 1 : 0.01}
             value={form.discountValue || ''}
-            onChange={(e) => updateField('discountValue', parseFloat(e.target.value) || 0)}
+            onChange={(e) => {
+              const parsed = parseFloat(e.target.value);
+              const clean = isNaN(parsed) ? 0 : Math.max(0, parsed);
+              updateField('discountValue', form.discountType === 'percentage' ? Math.min(100, clean) : clean);
+            }}
             placeholder={form.discountType === 'percentage' ? 'e.g. 33%' : 'e.g. 500'}
             className="h-9 text-xs font-bold"
           />
@@ -796,6 +835,45 @@ export function InvoiceForm() {
             )}
           </div>
         )}
+
+        {/* Quick Optional Due Date bar when Credit is selected */}
+        {paymentMethod === 'credit' && (
+          <div className="p-3 bg-amber-50/50 dark:bg-amber-950/20 rounded-xl border border-amber-200 dark:border-amber-900/50 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900 dark:text-amber-200">
+                <Clock size={13} className="text-amber-600" />
+                <span>Due Date (Optional)</span>
+              </div>
+              <Switch
+                id="credit-due-date-toggle"
+                checked={form.showDueDate}
+                onCheckedChange={() => toggleShowDueDate()}
+              />
+            </div>
+            {form.showDueDate && (
+              <div className="space-y-2 pt-1">
+                <Input
+                  type="date"
+                  value={form.dueDate}
+                  onChange={(e) => updateField('dueDate', e.target.value)}
+                  className="h-9 text-xs bg-[var(--color-surface)]"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {[7, 15, 30].map(d => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => handleSetDueDaysFromInvoice(d)}
+                      className="px-2 py-1 text-[11px] font-bold rounded-lg border border-amber-300 dark:border-amber-800 bg-[var(--color-surface)] text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors cursor-pointer"
+                    >
+                      +{d} days
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 5. Collapsible Advanced Settings (Date, Language, Business, Templates) */}
@@ -807,8 +885,8 @@ export function InvoiceForm() {
         >
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold text-[var(--color-text-primary)]">Bill Details, Business & Language</span>
-            <span className="text-[11px] text-[var(--color-text-muted)] truncate max-w-[150px]">
-              ({activeBusiness?.name || 'Default'})
+            <span className="text-[11px] text-[var(--color-text-muted)] truncate max-w-[180px]">
+              ({activeBusiness?.name || 'Default'}{form.showDueDate && form.dueDate ? ` • Due ${form.dueDate}` : ''})
             </span>
           </div>
           {isDetailsOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
@@ -855,6 +933,49 @@ export function InvoiceForm() {
                   <option value="kn">ಕನ್ನಡ (Kannada)</option>
                 </select>
               </FormField>
+
+              {/* Toggleable Optional Due Date */}
+              <div className="sm:col-span-2 pt-1 border-t border-[var(--color-border-light)] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-[var(--color-text-primary)]">
+                      Due Date <span className="text-[11px] font-normal text-[var(--color-text-muted)]">(Optional)</span>
+                    </div>
+                    <div className="text-[11px] text-[var(--color-text-muted)]">
+                      Toggle on only if you want a due date printed on this bill
+                    </div>
+                  </div>
+                  <Switch
+                    id="form-due-date-toggle"
+                    checked={form.showDueDate}
+                    onCheckedChange={() => toggleShowDueDate()}
+                  />
+                </div>
+
+                {form.showDueDate && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1 animate-fade-in">
+                    <Input
+                      id="form-due-date"
+                      type="date"
+                      value={form.dueDate}
+                      onChange={(e) => updateField('dueDate', e.target.value)}
+                      className="h-9 text-xs flex-1 min-w-[150px]"
+                    />
+                    <div className="flex items-center gap-1">
+                      {[7, 15, 30].map(d => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => handleSetDueDaysFromInvoice(d)}
+                          className="h-9 px-2.5 text-xs font-semibold rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-secondary)] text-[var(--color-text-secondary)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] transition-colors cursor-pointer"
+                        >
+                          +{d}d
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}

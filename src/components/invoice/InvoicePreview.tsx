@@ -67,7 +67,19 @@ export function InvoicePreview() {
   // Reset measurements when items or template configuration changes
   useEffect(() => {
     setMeasurements(null);
-  }, [form.items, form.templateId, form.themeOverrides, form.invoiceLanguage, business, calculations]);
+  }, [
+    form.items,
+    form.templateId,
+    form.themeOverrides,
+    form.invoiceLanguage,
+    form.dueDate,
+    form.invoiceDate,
+    form.customerName,
+    form.customerAddress,
+    form.customerNotes,
+    business,
+    calculations,
+  ]);
 
   // Perform DOM measurement pass
   useLayoutEffect(() => {

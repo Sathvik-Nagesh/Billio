@@ -156,6 +156,7 @@ export interface InvoiceFormState {
   showIsbn: boolean;
   showSlNo: boolean;
   showAuthor: boolean;
+  showDueDate: boolean;
 }
 
 export interface InvoiceItemForm {

@@ -46,6 +46,7 @@ const defaultState = (): InvoiceFormState => {
     showIsbn: false,
     showSlNo: false,
     showAuthor: false,
+    showDueDate: false,
   };
 };
 
@@ -96,6 +97,7 @@ export function invoiceToFormState(full: Invoice, statusOverride?: 'draft' | 'fi
     showIsbn: hasIsbnData || full.templateId === 'publication-focus',
     showSlNo: hasSlNoData,
     showAuthor: hasAuthorData,
+    showDueDate: Boolean(full.dueDate && full.dueDate.trim() !== ''),
   };
 }
 
@@ -122,6 +124,7 @@ interface InvoiceStore {
   toggleShowIsbn: () => void;
   toggleShowSlNo: () => void;
   toggleShowAuthor: () => void;
+  toggleShowDueDate: () => void;
   setBulkQuantity: (quantity: number) => void;
   setQuickDiscount: (percentage: number) => void;
 }
@@ -185,6 +188,7 @@ export const useInvoiceStore = create<InvoiceStore>()((set) => ({
     // Determine showAuthor
     const hasAuthorData = (form.items ?? []).some(i => (i as any).author && (i as any).author.trim() !== '');
     const showAuthor = form.showAuthor ?? hasAuthorData;
+    const showDueDate = form.showDueDate ?? Boolean(form.dueDate && form.dueDate.trim() !== '');
 
     const paymentMethod = form.paymentMethod ?? 'cash';
     const paymentStatus: 'paid' | 'pending' = form.paymentStatus ?? (paymentMethod === 'credit' ? 'pending' : 'paid');
@@ -198,6 +202,7 @@ export const useInvoiceStore = create<InvoiceStore>()((set) => ({
       showIsbn,
       showSlNo,
       showAuthor,
+      showDueDate,
       paymentMethod,
       paymentStatus,
       receivedAmount,
@@ -436,6 +441,19 @@ export const useInvoiceStore = create<InvoiceStore>()((set) => ({
         : state.form.items.map(item => ({ ...item, author: '' }));
       return {
         form: { ...state.form, showAuthor: newShowAuthor, items },
+      };
+    });
+  },
+
+  toggleShowDueDate: () => {
+    set(state => {
+      const nextShow = !state.form.showDueDate;
+      return {
+        form: {
+          ...state.form,
+          showDueDate: nextShow,
+          dueDate: nextShow ? state.form.dueDate : '',
+        },
       };
     });
   },

@@ -25,6 +25,18 @@ export function InvoiceActions({ onSaved, variant = 'all' }: InvoiceActionsProps
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const moreMenuRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!showMoreMenu) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setShowMoreMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showMoreMenu]);
 
   const business = businesses.find(b => b.id === form.businessId) ?? null;
 
@@ -54,7 +66,7 @@ export function InvoiceActions({ onSaved, variant = 'all' }: InvoiceActionsProps
         businessId: form.businessId,
         invoiceNumber: getInvoiceNumber(),
         invoiceDate: form.invoiceDate,
-        dueDate: form.dueDate || undefined,
+        dueDate: form.showDueDate && form.dueDate ? form.dueDate : undefined,
         customerName: form.customerName || 'Walk-in Customer',
         customerPhone: form.customerPhone || undefined,
         customerEmail: form.customerEmail || undefined,
@@ -482,7 +494,7 @@ export function InvoiceActions({ onSaved, variant = 'all' }: InvoiceActionsProps
         </Button>
 
         {/* More Actions Dropdown Menu (PDF, Print) */}
-        <div className="relative">
+        <div className="relative" ref={moreMenuRef}>
           <button
             type="button"
             onClick={() => setShowMoreMenu(!showMoreMenu)}
